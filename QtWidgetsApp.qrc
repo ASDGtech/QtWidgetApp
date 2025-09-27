@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/QtWidgetsApp">
+        <file>icons/department.png.png</file>
+        <file>icons/employee.ico</file>
+    </qresource>
+    <qresource prefix="/icons"/>
+</RCC>
