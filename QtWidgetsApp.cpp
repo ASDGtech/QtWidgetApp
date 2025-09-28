@@ -1,33 +1,79 @@
 #include "QtWidgetsApp.h"
 
-//using namespace QtWidgetsApp::Ui;
+//using namespace Ui;
 
 QtWidgetsApp::QtWidgetsApp(QWidget *parent) : QWidget(parent)
 {
 	ui.setupUi(this);
 
 	SetupTreeWidget();
-	LoadXMLData();
-//	LoadXmlWithDom();
+//	LoadXMLData();
+	LoadXmlWithDom();
 
-	connect(ui.btnCancel, &QPushButton::clicked, this, &QtWidgetsApp::OnCancelButton);
+	_thread = new WorkerThread(this);
+	connect(_thread, &WorkerThread::Updated, this, &QtWidgetsApp::Update);
+	connect(_thread, &WorkerThread::Finished, this, &QtWidgetsApp::OnFinished);
+
+	ui.xmlTree->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(ui.xmlTree, &QTreeWidget::customContextMenuRequested, this, &QtWidgetsApp::ShowContextMenu);
 	connect(ui.btnHide, &QPushButton::clicked, this, &QtWidgetsApp::OnHideButton);
+	connect(ui.btnCancel, &QPushButton::clicked, this, &QtWidgetsApp::OnCancelButton);
 }
 
 QtWidgetsApp::~QtWidgetsApp()
 {
-
+	if (_thread->isRunning())
+	{
+		_thread->stop();
+		_thread->wait();
+	}
 }
 
 void QtWidgetsApp::OnCancelButton()
 {
-	this->close();
+	_thread->stop();
+	_thread->wait();
+//	this->close();
 }
 
 void QtWidgetsApp::OnHideButton()
 {
-	qDebug() << "Fucking push button!";
-	this->close();
+	ui.barProgress->setValue(0);
+	_thread->start();
+}
+
+void QtWidgetsApp::Update(int value)
+{
+	ui.barProgress->setValue(value);
+}
+
+void QtWidgetsApp::OnFinished()
+{
+
+}
+
+void QtWidgetsApp::ShowContextMenu(const QPoint& pos)
+{
+	QTreeWidgetItem* item = ui.xmlTree->itemAt(pos);
+	if (!item) return;
+
+	QMenu menu(this);
+	if (item->parent())
+	{
+		menu.addAction("Employees info", [item]()
+			{
+				QString info = QString("Employee: %1\nPosition: %2\nID: %3")
+					.arg(item->text(0))
+					.arg(item->text(1))
+					.arg(item->text(2));
+				QMessageBox::information(nullptr, "Information", info);
+			});
+	}
+	else
+	{
+		menu.addAction("Information about department", [item]()	{ QMessageBox::information(nullptr, "Department", item->text(0)); });
+	}
+	menu.exec(ui.xmlTree->mapToGlobal(pos));
 }
 
 void QtWidgetsApp::SetupTreeWidget()
@@ -72,50 +118,52 @@ void QtWidgetsApp::LoadXMLData()
 
 void QtWidgetsApp::LoadXmlWithDom()
 {
-// 	QFile file("C:\\Shared\\data.xml");
-// 	if (!file.open(QIODevice::ReadOnly))
-// 	{
-// 		QMessageBox::warning(this, "Warning", "Can't open file!");
-// 		return;
-// 	}
-// 
-// 	QDomDocument doc;
-// 	if (!doc.setContent(&file))
-// 	{
-// 		QMessageBox::warning(this, "Warning", "Document parsing error!");
-// 		file.close();
-// 		return;
-// 	}
-// 	file.close();
-// 
-// 	ui.xmlTree->clear();
-// 	QDomElement root = doc.documentElement();
-// 	QDomNodeList departments = root.elementsByTagName("Department");
-// 	for (int i = 0; i < departments.count(); i++)
-// 	{
-// 		QDomElement dept = departments.at(i).toElement();
-// 		QString deptName = dept.attribute("name");
-// 
-// 		QTreeWidgetItem* deptItem = new QTreeWidgetItem();
-// 		deptItem->setText(0, deptName);
-// 		ui.xmlTree->addTopLevelItem(deptItem);
-// 
-// 		QDomNodeList employees = dept.elementsByTagName("Employee");
-// 		for (int j = 0; j < employees.count(); j++)
-// 		{
-// 			QDomElement emp = employees.at(j).toElement();
-// 			QString id = emp.attribute("id");
-// 			QString position = emp.attribute("position");
-// 			QString name = emp.text();
-// 
-// 			QTreeWidgetItem* empItem = new QTreeWidgetItem();
-// 			empItem->setText(0, name);
-// 			empItem->setText(1, position);
-// 			empItem->setText(2, id);
-// 			deptItem->addChild(empItem);
-// 		}
-// 	}
-// 	ui.xmlTree->expandAll();
+	QFile file("C:\\Shared\\data.xml");
+	if (!file.open(QIODevice::ReadOnly))
+	{
+		QMessageBox::warning(this, "Warning", "Can't open file!");
+		return;
+	}
+
+	QDomDocument doc;
+	if (!doc.setContent(&file))
+	{
+		QMessageBox::warning(this, "Warning", "Document parsing error!");
+		file.close();
+		return;
+	}
+	file.close();
+
+	ui.xmlTree->clear();
+	QDomElement root = doc.documentElement();
+	QDomNodeList departments = root.elementsByTagName("Department");
+	for (int i = 0; i < departments.count(); i++)
+	{
+		QDomElement dept = departments.at(i).toElement();
+		QString deptName = dept.attribute("name");
+
+		QTreeWidgetItem* deptItem = new QTreeWidgetItem();
+		deptItem->setText(0, deptName);
+		deptItem->setIcon(0, QIcon(":/QtWidgetsApp/icons/department.png"));
+		ui.xmlTree->addTopLevelItem(deptItem);
+
+		QDomNodeList employees = dept.elementsByTagName("Employee");
+		for (int j = 0; j < employees.count(); j++)
+		{
+			QDomElement emp = employees.at(j).toElement();
+			QString id = emp.attribute("id");
+			QString position = emp.attribute("position");
+			QString name = emp.text();
+
+			QTreeWidgetItem* empItem = new QTreeWidgetItem();
+			empItem->setText(0, name);
+			empItem->setText(1, position);
+			empItem->setText(2, id);
+			empItem->setIcon(0, QIcon(":/QtWidgetsApp/icons/employee.ico"));
+			deptItem->addChild(empItem);
+		}
+	}
+	ui.xmlTree->expandAll();
 }
 
 void QtWidgetsApp::ParseCompany(QXmlStreamReader& xml)
@@ -139,7 +187,7 @@ void QtWidgetsApp::ParseDepartment(QXmlStreamReader& xml, QTreeWidgetItem* paren
 
 	QTreeWidgetItem* deptItem = new QTreeWidgetItem();
 	deptItem->setText(0, deptName);
-	deptItem->setIcon(0, QIcon(":/QtWidgetsApp/icons/department.png.png"));
+	deptItem->setIcon(0, QIcon(":/QtWidgetsApp/icons/department.png"));
 
 	if (parent)
 	{
